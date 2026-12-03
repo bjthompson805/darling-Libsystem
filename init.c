@@ -90,7 +90,11 @@ extern void _malloc_fork_parent(void);
 extern void _malloc_fork_child(void);
 
 extern void _mach_fork_child(void);
-#ifdef DARLING
+/*
+ * DARLING_NATIVE_KERNEL (FreeBSD with darwin.ko): no emulation layer and no libkqueue (the kernel has
+ * kqueue), so neither their fork hooks nor the extra _libkernel_functions entries apply.
+ */
+#if defined(DARLING) && !defined(DARLING_NATIVE_KERNEL)
 extern void _mach_fork_parent(void);
 #endif
 extern void _notify_fork_child(void);
@@ -111,7 +115,7 @@ extern void _libcoreservices_fork_child(void);
 extern char *_dirhelper(int, char *, size_t);
 #endif
 
-#ifdef DARLING
+#if defined(DARLING) && !defined(DARLING_NATIVE_KERNEL)
 extern void kqueue_atfork(void);
 extern int kqueue_close(int kqfd);
 extern void kqueue_closed_fd(int fd);
@@ -204,7 +208,7 @@ libSystem_initializer(int argc,
 		.pthread_clear_qos_tsd = _pthread_clear_qos_tsd,
 		// V4 functions
 		.pthread_current_stack_contains_np = pthread_current_stack_contains_np,
-#ifdef DARLING
+#if defined(DARLING) && !defined(DARLING_NATIVE_KERNEL)
 		.dyld_func_lookup = _dyld_func_lookup,
 		.posix_spawn_prepare = libSystem_posix_spawn_prepare,
 		.posix_spawn_parent = libSystem_posix_spawn_parent,
@@ -396,7 +400,7 @@ libSystem_atfork_parent(void)
 	_libSC_info_fork_parent();
 #endif // !TARGET_OS_DRIVERKIT
 
-#ifdef DARLING
+#if defined(DARLING) && !defined(DARLING_NATIVE_KERNEL)
 	_mach_fork_parent();
 #endif
 
@@ -429,7 +433,7 @@ libSystem_atfork_child(void)
 	_libSC_info_fork_child();
 #endif // !TARGET_OS_DRIVERKIT
 
-#ifdef DARLING
+#if defined(DARLING) && !defined(DARLING_NATIVE_KERNEL)
 	// Before the client's handlers: they may close descriptors (libuv's does), close() goes through the
 	// kqueue layer, and its locks may have been held at fork time by threads that do not exist here.
 	kqueue_atfork();
@@ -439,7 +443,8 @@ libSystem_atfork_child(void)
 	_pthread_atfork_child_handlers();
 }
 
-#ifdef DARLING
+/* With DARLING_NATIVE_KERNEL posix_spawn(2) is the kernel's, as on macOS: no userspace fork to prepare. */
+#if defined(DARLING) && !defined(DARLING_NATIVE_KERNEL)
 /*
  * libSystem_posix_spawn_{prepare,parent,child}() are called by libsystem_kernel during posix_spawn(2).
  *
